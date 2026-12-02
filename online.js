@@ -18,8 +18,8 @@ import {
   remove
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 
-const playButton = document.getElementById('sPlay');
 const statusBox = document.getElementById('status');
+const mobileStatusBox = document.getElementById('mstatus');
 
 let auth;
 let db;
@@ -34,9 +34,15 @@ let searchStartedAt = 0;
 let busy = false;
 
 function status(message) {
-  if (!statusBox) return;
-  statusBox.className = 'status';
-  statusBox.textContent = message;
+  if (statusBox) {
+    statusBox.className = 'status';
+    statusBox.textContent = message;
+  }
+
+  if (mobileStatusBox) {
+    mobileStatusBox.className = 'mstatus';
+    mobileStatusBox.textContent = message;
+  }
 }
 
 function profile(user) {
@@ -52,7 +58,7 @@ function initialState() {
 
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
-      if ((r + c) % 2 === 1) {
+      if ((r + c) % 2) {
         if (r < 3) board[r * 8 + c] = -1;
         else if (r > 4) board[r * 8 + c] = 1;
       }
@@ -119,6 +125,7 @@ async function signIn() {
   }
 
   const provider = new GoogleAuthProvider();
+
   provider.setCustomParameters({
     prompt: 'select_account'
   });
@@ -126,6 +133,7 @@ async function signIn() {
   const result = await signInWithPopup(auth, provider);
 
   currentUser = result.user;
+
   return currentUser;
 }
 
@@ -190,13 +198,8 @@ async function startMatch(matchId, match) {
     }.`
   );
 
-  const matchRef = ref(
-    db,
-    `matchmaking/matches/${matchId}`
-  );
-
   matchUnsubscribe = onValue(
-    matchRef,
+    ref(db, `matchmaking/matches/${matchId}`),
     snapshot => {
       const value = snapshot.val();
 
@@ -222,10 +225,8 @@ async function startMatch(matchId, match) {
 async function findOpponent() {
   const user = await signIn();
 
-  currentUser = user;
-
   const uid = user.uid;
-  const myProfile = profile(user);
+  const me = profile(user);
 
   const matchId = crypto.randomUUID()
     .replaceAll('-', '')
@@ -236,17 +237,14 @@ async function findOpponent() {
 
   status('Finding an opponent…');
 
-  const waitingRef = ref(
-    db,
-    `matchmaking/waiting/${uid}`
-  );
+  await onDisconnect(
+    ref(db, `matchmaking/waiting/${uid}`)
+  ).remove();
 
-  await onDisconnect(waitingRef).remove();
-
-  const rootRef = ref(db, 'matchmaking');
+  const root = ref(db, 'matchmaking');
 
   const result = await runTransaction(
-    rootRef,
+    root,
     current => {
       const data = current || {};
 
@@ -273,7 +271,7 @@ async function findOpponent() {
 
           profiles: {
             light: opponent,
-            dark: myProfile
+            dark: me
           },
 
           state: initialState(),
@@ -281,7 +279,7 @@ async function findOpponent() {
         };
       } else {
         data.waiting[uid] = {
-          ...myProfile,
+          ...me,
           queuedAt: Date.now()
         };
       }
@@ -300,7 +298,7 @@ async function findOpponent() {
   }
 
   queueUnsubscribe = onValue(
-    rootRef,
+    root,
     snapshot => {
       if (!searching || !currentUser) return;
 
@@ -325,7 +323,7 @@ async function findOpponent() {
     }
   );
 
-  const latest = await get(rootRef);
+  const latest = await get(root);
   const matches = latest.val()?.matches || {};
 
   for (const [id, match] of Object.entries(matches)) {
@@ -343,9 +341,9 @@ async function findOpponent() {
 }
 
 async function leaveMatch() {
-  const matchId = activeMatchId;
+  const id = activeMatchId;
 
-  if (!matchId || !currentUser) return;
+  if (!id || !currentUser) return;
 
   activeMatchId = null;
 
@@ -353,18 +351,56 @@ async function leaveMatch() {
 
   try {
     await update(
-      ref(db, `matchmaking/matches/${matchId}`),
+      ref(db, `matchmaking/matches/${id}`),
       {
         status: 'abandoned'
       }
     );
   } catch (error) {
-    console.warn('Could not mark match as abandoned:', error);
+    console.warn('Could not update match:', error);
   }
 
   window.checkersBridge.endOnline();
 
   status('You left the online match.');
+}
+
+async function startOrLeave() {
+  if (busy) return;
+
+  busy = true;
+
+  try {
+    if (activeMatchId) {
+      await leaveMatch();
+    } else if (searching) {
+      await cancelQueue();
+    } else {
+      status('Connecting to online play…');
+      await findOpponent();
+    }
+  } catch (error) {
+    console.error('Online matchmaking error:', error);
+
+    searching = false;
+    activeMatchId = null;
+
+    stopListeners();
+
+    status(
+      `Online error: ${error?.message || String(error)}`
+    );
+  } finally {
+    busy = false;
+  }
+}
+
+async function stopOnline() {
+  if (activeMatchId) {
+    await leaveMatch();
+  } else if (searching) {
+    await cancelQueue();
+  }
 }
 
 async function publishOnlineState() {
@@ -402,74 +438,17 @@ async function publishOnlineState() {
   }
 }
 
-async function startOrLeave() {
-  if (busy) return;
-
-  busy = true;
-
-  if (playButton) {
-    playButton.disabled = true;
-  }
-
-  try {
-    if (activeMatchId) {
-      await leaveMatch();
-    } else if (searching) {
-      await cancelQueue();
-    } else {
-      status('Connecting to online play…');
-      await findOpponent();
-    }
-  } catch (error) {
-    console.error('Online matchmaking error:', error);
-
-    searching = false;
-    activeMatchId = null;
-
-    stopListeners();
-
-    status(
-      `Online error: ${error?.message || String(error)}`
-    );
-  } finally {
-    busy = false;
-
-    if (playButton) {
-      playButton.disabled = false;
-    }
-  }
-}
-
 window.checkersOnline = {
   publishOnlineState,
-  startOrLeave
+  startOrLeave,
+  stopOnline
 };
-
-document.addEventListener(
-  'click',
-  event => {
-    const button = event.target.closest('#sPlay');
-
-    if (!button) return;
-
-    event.preventDefault();
-    event.stopImmediatePropagation();
-
-    startOrLeave();
-  },
-  true
-);
 
 initialize().catch(error => {
   console.error(
     'Online multiplayer initialization failed:',
     error
   );
-
-  if (playButton) {
-    playButton.title =
-      `Online unavailable: ${error.message}`;
-  }
 
   status(`Online unavailable: ${error.message}`);
 });
