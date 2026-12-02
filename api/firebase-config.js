@@ -1,4 +1,3 @@
-
 export default function handler(req, res) {
   const config = {
     apiKey: process.env.FIREBASE_API_KEY,
@@ -14,11 +13,11 @@ export default function handler(req, res) {
 
   if (missing.length) {
     return res.status(500).json({
-      error: "Missing Firebase environment variables",
+      error: 'Missing Firebase environment variables',
       missing
     });
   }
 
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader('Cache-Control', 'no-store');
   return res.status(200).json(config);
 }
