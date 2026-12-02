@@ -122,7 +122,13 @@ button.primary:hover:not(:disabled){background:#ea6860}
 .bar .av img{width:100%;height:100%;object-fit:cover}
 .bar .rating{font-size:12px;font-weight:900;color:#e8e6e3;margin-top:2px}
 .bar .rating small{font-weight:700;color:var(--muted)}
-
+.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.settings-grid .full{grid-column:1/3}
+#personSettings[hidden]{display:none}
+#personSettings .time-grid{margin:8px 0 4px}
+#personSettings .time-choice{margin:0;padding:9px 10px}
+#personSettings .time-choice.selected{padding:8px 9px}
+.mode-hint{font-size:12px;color:var(--muted);padding:2px 2px 4px}
 
 /* lessons */
 .lessonBox{display:none;flex:1;overflow:auto;padding:14px 16px;flex-direction:column;background:var(--panel2)}
@@ -192,66 +198,48 @@ button.primary:hover:not(:disabled){background:#ea6860}
     <div class="lessonBox" id="lessonBox"></div>
     <div class="moves" id="moves"></div>
     <div class="ctl">
-      <div><label for="level">Bot level</label>
-        <select id="level">
-          <option value="0">Beginner</option>
-          <option value="1">Casual</option>
-          <option value="2" selected>Strong</option>
-          <option value="3">Master</option>
-        </select></div>
-      <div><label for="side">You play</label>
-        <select id="side">
-          <option value="1">Light (first)</option>
-          <option value="-1">Dark</option>
-          <option value="0">Random</option>
-        </select></div>
-      <div class="full"><label for="time">Time</label>
-        <select id="time">
-          <option value="600" selected>10 min</option>
-          <option value="180">3 min</option>
-          <option value="60">1 min</option>
-          <option value="0">No clock</option>
-        </select></div>
+      <div class="full"><label for="opponentType">PLAY AGAINST</label>
+        <select id="opponentType">
+          <option value="bot" selected>Bot</option>
+          <option value="person">Real player</option>
+        </select>
+      </div>
+      <div id="botSettings" class="settings-grid full">
+        <div><label for="level">Bot level</label>
+          <select id="level">
+            <option value="0">Beginner</option>
+            <option value="1">Casual</option>
+            <option value="2" selected>Strong</option>
+            <option value="3">Master</option>
+          </select></div>
+        <div><label for="side">You play</label>
+          <select id="side">
+            <option value="1">Light (first)</option>
+            <option value="-1">Dark</option>
+            <option value="0">Random</option>
+          </select></div>
+        <div class="full"><label for="time">Time</label>
+          <select id="time">
+            <option value="600" selected>10 min</option>
+            <option value="180">3 min</option>
+            <option value="60">1 min</option>
+            <option value="0">No clock</option>
+          </select></div>
+      </div>
+      <div id="personSettings" class="full" hidden>
+        <label>TIME CONTROL</label>
+        <div class="time-grid">
+          <button type="button" class="time-choice selected" data-control="blitz"><span><span class="tc-name">Blitz</span><span class="tc-desc">3 min + 2 sec per move</span></span><span class="tc-rating" id="blitzRating">1200 ELO</span></button>
+          <button type="button" class="time-choice" data-control="rapid"><span><span class="tc-name">Rapid</span><span class="tc-desc">10 minutes</span></span><span class="tc-rating" id="rapidRating">1200 ELO</span></button>
+          <button type="button" class="time-choice" data-control="classical"><span><span class="tc-name">Classical</span><span class="tc-desc">30 minutes</span></span><span class="tc-rating" id="classicalRating">1200 ELO</span></button>
+        </div>
+        <div class="mode-hint">You'll be matched with someone near your ELO.</div>
+      </div>
       <button class="primary full" id="newBtn">New game</button>
       <button class="full" id="learnBtn">Learn to play</button>
       <button id="undoBtn">Undo</button>
       <button id="flipBtn">Flip board</button>
       <button class="full" id="resignBtn">Resign</button>
-    </div>
-  </div>
-</div>
-<div class="newgame-overlay" id="newGameChooser" aria-hidden="true">
-  <div class="newgame-card" role="dialog" aria-modal="true" aria-labelledby="newGameTitle">
-    <div class="chooser-view active" id="chooserHome">
-      <h2 id="newGameTitle">New game</h2>
-      <p>Choose who you want to play against.</p>
-      <div class="mode-grid">
-        <button class="mode-card" id="chooseBot"><strong>Play a bot</strong><span>Choose a difficulty and start</span></button>
-        <button class="mode-card" id="choosePlayer"><strong>Play a person</strong><span>Rated matchmaking · ELO</span></button>
-      </div>
-      <button class="cancel" id="cancelGameBtn">Cancel</button>
-    </div>
-    <div class="chooser-view" id="chooserBot">
-      <button class="chooser-back" id="backFromBot">← Back</button>
-      <h2>Play a bot</h2>
-      <p>Same bot settings as before.</p>
-      <div class="chooser-options">
-        <div><label for="botLevelChoice">BOT LEVEL</label><select id="botLevelChoice"><option value="0">Beginner</option><option value="1">Casual</option><option value="2" selected>Strong</option><option value="3">Master</option></select></div>
-        <div><label for="botSideChoice">YOU PLAY</label><select id="botSideChoice"><option value="1">Light (first)</option><option value="-1">Dark</option><option value="0">Random</option></select></div>
-        <div><label for="botTimeChoice">TIME</label><select id="botTimeChoice"><option value="600" selected>10 min</option><option value="180">3 min</option><option value="60">1 min</option><option value="0">No clock</option></select></div>
-      </div>
-      <button class="primary" id="startBotGame">New game</button>
-    </div>
-    <div class="chooser-view" id="chooserPlayer">
-      <button class="chooser-back" id="backFromPlayer">← Back</button>
-      <h2>Play a person</h2>
-      <p>Choose a time control. You'll be matched with someone near your rating.</p>
-      <div class="time-grid">
-        <button class="time-choice selected" data-control="blitz"><span><span class="tc-name">Blitz</span><span class="tc-desc">3 min + 2 sec per move</span></span><span class="tc-rating" id="blitzRating">1200 ELO</span></button>
-        <button class="time-choice" data-control="rapid"><span><span class="tc-name">Rapid</span><span class="tc-desc">10 minutes</span></span><span class="tc-rating" id="rapidRating">1200 ELO</span></button>
-        <button class="time-choice" data-control="classical"><span><span class="tc-name">Classical</span><span class="tc-desc">30 minutes</span></span><span class="tc-rating" id="classicalRating">1200 ELO</span></button>
-      </div>
-      <button class="primary" id="startRatedGame">Find opponent</button>
     </div>
   </div>
 </div>
@@ -471,7 +459,7 @@ function lessonAct(a){
   else if(a==='reset')startLesson(lesson.i);
   else if(a==='exit'||a==='play'){lesson=null;newGame();}
 }
-const pre=(path,prefix)=>path.length>=prefix.length&&prefix.every((v,k)=>path[k]===v);
+const pre=(path,prefix)=>path.length>=prefix.length&&prefix.every((v,k)=>v===path[k]);
 const sqNum=i=>(i>>3)*4+((i&7)>>1)+1;
 
 let goHidden=false;
@@ -671,51 +659,27 @@ $('board').addEventListener('click',e=>{
 });
 function setSheet(o){ $('panel').classList.toggle('open',o); $('scrim').classList.toggle('on',o); }
 let selectedTimeControl='blitz';
-function showChooserView(id){
-  document.querySelectorAll('.chooser-view').forEach(el=>el.classList.toggle('active',el.id===id));
+function updateOpponentSettings(){
+  const person=$('opponentType').value==='person';
+  $('botSettings').hidden=person;
+  $('personSettings').hidden=!person;
 }
-function openNewGameChooser(){
-  setSheet(false); showChooserView('chooserHome');
-  $('newGameChooser').classList.add('on');
-  $('newGameChooser').setAttribute('aria-hidden','false');
-  if(window.checkersOnline) window.checkersOnline.getProfile?.();
-}
-function closeNewGameChooser(){
-  $('newGameChooser').classList.remove('on');
-  $('newGameChooser').setAttribute('aria-hidden','true');
-}
-$('newBtn').onclick=openNewGameChooser;
-$('chooseBot').onclick=()=>showChooserView('chooserBot');
-$('choosePlayer').onclick=()=>showChooserView('chooserPlayer');
-$('backFromBot').onclick=()=>showChooserView('chooserHome');
-$('backFromPlayer').onclick=()=>showChooserView('chooserHome');
-$('botLevelChoice').onchange=()=> $('level').value=$('botLevelChoice').value;
-$('botSideChoice').onchange=()=> $('side').value=$('botSideChoice').value;
-$('botTimeChoice').onchange=()=> $('time').value=$('botTimeChoice').value;
-$('startBotGame').onclick=async()=>{
-  closeNewGameChooser();
-  $('level').value=$('botLevelChoice').value;
-  $('side').value=$('botSideChoice').value;
-  $('time').value=$('botTimeChoice').value;
-  if(window.checkersOnline) await window.checkersOnline.stopOnline();
-  lesson=null; newGame();
-};
+$('opponentType').addEventListener('change',updateOpponentSettings);
 document.querySelectorAll('.time-choice').forEach(button=>button.addEventListener('click',()=>{
   selectedTimeControl=button.dataset.control;
   document.querySelectorAll('.time-choice').forEach(el=>el.classList.toggle('selected',el===button));
 }));
-$('startRatedGame').onclick=()=>{
-  closeNewGameChooser();
-  if(window.checkersOnline) window.checkersOnline.startOrLeave(selectedTimeControl);
-  else $('status').textContent='Online multiplayer is still loading. Try again.';
+$('newBtn').onclick=async()=>{
+  if($('opponentType').value==='person'){
+    if(window.checkersOnline) await window.checkersOnline.startOrLeave(selectedTimeControl);
+    else $('status').textContent='Online multiplayer is still loading. Try again.';
+    return;
+  }
+  if(window.checkersOnline) await window.checkersOnline.stopOnline();
+  lesson=null;
+  newGame();
 };
-$('cancelGameBtn').onclick=closeNewGameChooser;
-$('newGameChooser').addEventListener('click',e=>{
-  if(e.target===$('newGameChooser'))closeNewGameChooser();
-});
-document.addEventListener('keydown',e=>{
-  if(e.key==='Escape')closeNewGameChooser();
-});
+updateOpponentSettings();
 $('learnBtn').onclick=()=>{setSheet(false);startLesson(0);};
 $('navMenu').onclick=()=>{ if(!lesson)setSheet(!$('panel').classList.contains('open')); };
 $('scrim').onclick=()=>setSheet(false);
