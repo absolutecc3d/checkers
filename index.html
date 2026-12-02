@@ -1,0 +1,392 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>checkers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#302e2b;--side:#262421;--panel:#262421;--card:#312e2b;--panel2:#211f1c;--line:#3a3734;
+  --text:#e8e6e3;--muted:#9b9894;--accent:#e0524a;
+  --sq-l:#f1ddd0;--sq-d:#b4584f;--light:#f3efe4;--light-edge:#c9c2ad;
+  --dark:#3a3735;--dark-edge:#1c1a19;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:Nunito,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;padding:18px 18px 18px 188px;min-height:100vh}
+.app{--bs:min(calc(100vw - 206px),calc(100vh - 140px),660px);display:flex;gap:20px;align-items:flex-start;justify-content:center;flex-wrap:wrap;width:100%;max-width:1000px}
+.left{width:var(--bs)}
+.mhead,.strip,.mstatus,.nav,.scrim{display:none}
+@media(min-width:1100px){.app{--bs:min(calc(100vw - 188px - 36px - 330px),calc(100vh - 140px),660px)}}
+.side{position:fixed;left:0;top:0;bottom:0;width:170px;background:var(--side);padding:14px 8px;display:flex;flex-direction:column;gap:2px;z-index:10}
+.brand{display:flex;align-items:center;gap:8px;padding:4px 8px 20px;font-weight:900;font-size:22px;letter-spacing:-.5px;line-height:1}
+.brand .mk{width:30px;height:26px;flex:none}
+.side .item{display:flex;align-items:center;gap:12px;background:none;box-shadow:none;border-radius:8px;padding:11px 10px;font-weight:800;font-size:16px;color:#c3c1be;text-align:left}
+.side .item svg{width:26px;height:26px;flex:none}
+.side .item:hover:not(:disabled),.side .item.act{background:#312e2b;color:#fff}
+.side .item .tag{margin-left:auto;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;background:#3c3a37;color:#b7b4b0;border-radius:4px;padding:2px 5px}
+.bwrap{position:relative;width:100%}
+.gameover{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(78%,300px);background:var(--card);border-radius:12px;padding:24px 20px 20px;text-align:center;box-shadow:0 14px 44px rgba(0,0,0,.6);z-index:10}
+.gameover.on{display:block}
+.gameover h2{margin:0 0 4px;font-size:32px;font-weight:900}
+.gameover.win h2{color:var(--accent)}
+.gameover p{margin:0 0 18px;color:var(--muted);font-size:14px;font-weight:700}
+.gameover .x{position:absolute;top:6px;right:8px;width:30px;height:30px;padding:0;background:none;box-shadow:none;color:var(--muted);font-size:22px;line-height:1}
+.gameover .x:hover:not(:disabled){background:none;color:#fff}
+.bar{display:flex;align-items:center;gap:10px;height:52px}
+.bar .av{width:40px;height:40px;border-radius:4px;background:#3d3a37;display:grid;place-items:center;flex:none}
+.bar .nm{font-weight:700;font-size:15px;line-height:1.1}
+.bar .sub{font-size:12px;color:var(--muted);margin-top:2px}
+.bar .caps{display:flex;align-items:center;height:16px;margin-left:4px;min-width:0}
+.bar .caps i{width:14px;height:14px;border-radius:50%;margin-left:-5px;border:1px solid rgba(0,0,0,.4);flex:none}
+.bar .caps i:first-child{margin-left:0}
+.bar .caps i.light{background:var(--light)}.bar .caps i.dark{background:var(--dark)}
+.clk{margin-left:auto;min-width:92px;text-align:right;padding:8px 12px;border-radius:4px;background:#1f1d1b;color:#8d8a86;font-weight:700;font-size:21px;line-height:1;font-variant-numeric:tabular-nums;flex:none}
+.clk.on{background:#fff;color:#262421}
+.clk.low{color:#e0584d}
+.clk.on.low{background:#fff;color:#c2362c}
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;aspect-ratio:1;border-radius:6px;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.sq{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;min-width:0;min-height:0}
+.sq.d{background:var(--sq-d)}.sq.l{background:var(--sq-l)}
+.sq::before{content:"";position:absolute;inset:0;pointer-events:none}
+.sq.last::before{background:rgba(255,235,59,.38)}
+.sq.sel::before{background:rgba(255,235,59,.55)}
+.sq.tgt{cursor:pointer}
+.sq.tgt::after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:rgba(0,0,0,.22)}
+.sq.tgt:hover::before{background:rgba(255,235,59,.35)}
+.num{position:absolute;top:2px;left:3px;font-size:clamp(8px,1.5vw,11px);font-weight:700;color:#ebecd0;opacity:.55;line-height:1;pointer-events:none;z-index:1}
+.piece{position:relative;z-index:2;width:78%;aspect-ratio:1/1;height:auto;border-radius:50%}
+.piece::after{content:"";position:absolute;inset:15%;border-radius:50%;border:2px solid rgba(0,0,0,.14)}
+.piece.light{background:var(--light);box-shadow:0 3px 0 var(--light-edge)}
+.piece.dark{background:var(--dark);box-shadow:0 3px 0 var(--dark-edge)}
+.piece.can{cursor:pointer}
+.piece.must{outline:3px solid #f2c94c;outline-offset:1px}
+.crown{position:absolute;left:25%;top:25%;width:50%;height:50%;z-index:3}
+.piece.light .crown{fill:#8a8270}.piece.dark .crown{fill:#f3d9a0}
+.right{width:310px;max-width:100%;background:var(--panel);border-radius:10px;display:flex;flex-direction:column;height:calc(var(--bs) + 104px);min-height:420px;overflow:hidden}
+.right h1{display:flex;align-items:center;gap:10px;font-size:21px;margin:0;padding:16px 16px 14px;font-weight:900}
+.status{padding:12px 16px;font-size:16px;font-weight:700;background:var(--card);margin:0 12px 10px;border-radius:8px;min-height:50px}
+.status.end{font-weight:700;color:var(--accent);font-size:17px}
+.status small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.moves{flex:1;overflow:auto;background:var(--panel2);font-size:14px;font-variant-numeric:tabular-nums}
+.moves .row{display:grid;grid-template-columns:46px 1fr 1fr;font-weight:700}
+.moves .row>span{padding:6px 10px}
+.moves .row:nth-child(even){background:rgba(255,255,255,.035)}
+.moves .row .n{background:#2b2926;color:var(--muted);text-align:center;font-weight:600}
+.moves .empty{color:var(--muted);padding:14px 16px;font-size:13px}
+.ctl{padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--line)}
+.ctl label{font-size:11px;color:var(--muted);display:block;margin-bottom:3px}
+select,button{font:inherit;font-size:14px;font-weight:700;background:#3c3a37;color:var(--text);border:0;border-radius:8px;padding:11px 10px;width:100%}
+button{cursor:pointer;font-weight:800;box-shadow:0 3px 0 rgba(0,0,0,.3)}
+button:hover:not(:disabled){background:#4a4743}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);color:#fff;box-shadow:0 4px 0 #9a2b27;font-size:20px;font-weight:900;padding:14px;border-radius:10px}
+button.primary:hover:not(:disabled){background:#ea6860}
+.ctl .full{grid-column:1/3}
+.lessonBox{display:none;flex:1;overflow:auto;padding:14px 16px;flex-direction:column;background:var(--panel2)}
+.right.learning .lessonBox{display:flex}
+.right.learning .moves,.right.learning .ctl{display:none}
+.lessonBox .step{font-size:12px;color:var(--muted);margin-bottom:4px}
+.lessonBox h2{font-size:19px;margin:0 0 10px}
+.lessonBox p{font-size:14.5px;line-height:1.5;margin:0 0 10px;color:#d6d3cf}
+.lessonBox .dots{display:flex;gap:6px;margin:6px 0 14px}
+.lessonBox .dots i{width:22px;height:5px;border-radius:3px;background:#46423e}
+.lessonBox .dots i.on{background:var(--accent)}
+.lessonBox .dots i.cur{background:#bbb}
+.lessonBox .btns{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lessonBox .btns .full{grid-column:1/3}
+@media(max-width:700px){
+  body{display:block;padding:0 0 calc(58px + env(safe-area-inset-bottom));min-height:100dvh}
+  .app{--bs:100vw;display:block;max-width:none;gap:0}
+  .side{display:none}
+  .left{width:100%}
+  .mhead{display:flex;align-items:center;justify-content:center;height:44px;font-weight:800;font-size:18px;letter-spacing:.3px;border-bottom:1px solid #1f1d1b}
+  .strip{display:flex;align-items:center;gap:6px;height:34px;padding:0 10px;background:#2b2926;overflow-x:auto;white-space:nowrap;font-size:13px;color:#d6d3cf;scrollbar-width:none;font-variant-numeric:tabular-nums}
+  .strip::-webkit-scrollbar{display:none}
+  .strip .n{color:var(--muted);margin-left:6px}
+  .strip .empty{color:var(--muted)}
+  .bar{padding:0 10px;height:56px}
+  .board{border-radius:0}
+  .mstatus{display:block;text-align:center;padding:12px;font-size:14px;color:var(--muted);min-height:44px}
+  .mstatus.end{color:var(--accent);font-weight:700;font-size:16px}
+  .mstatus small{display:none}
+  .nav{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#262421;border-top:1px solid #1f1d1b;z-index:20}
+  .nav button{flex:1;background:none;box-shadow:none;border-radius:0;display:grid;place-items:center;color:#c3c1be;padding:0}
+  .nav button:hover:not(:disabled){background:none;color:#fff}
+  .nav svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:25}
+  .scrim.on{display:block}
+  .right{position:fixed;left:0;right:0;bottom:0;width:auto;height:auto;min-height:0;max-height:85dvh;border-radius:14px 14px 0 0;transform:translateY(105%);transition:transform .22s ease;z-index:30;padding-bottom:env(safe-area-inset-bottom)}
+  .right.open{transform:none}
+  .right .status,.right .moves{display:none}
+  .right h1{display:none}
+  .right.open h1{display:block}
+  .right.learning{position:static;transform:none;border-radius:0;max-height:none;background:var(--panel2);padding-bottom:0}
+  .right.learning h1{display:none}
+  .lessonBox{padding:14px 14px 18px}
+}
+</style>
+</head>
+<body>
+<aside class="side">
+  <div class="brand"><svg class="mk" viewBox="0 0 30 26"><circle cx="10" cy="16" r="9" fill="#e0524a"/><circle cx="20" cy="10" r="9" fill="#f3efe4"/></svg><span>checkers</span></div>
+  <button class="item act" id="sPlay"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#e0524a"/><path d="M10 8v8l6.5-4z" fill="#fff"/></svg>Play</button>
+  <button class="item" id="sLearn"><svg viewBox="0 0 24 24"><path d="M2.5 6C6 4.3 9 4.6 12 6.6c3-2 6-2.3 9.5-.6v12c-3.5-1.7-6.5-1.4-9.5.6-3-2-6-2.3-9.5-.6z" fill="#3b9de0"/><path d="M12 7v11.5" stroke="#1d5f93" stroke-width="1.6"/></svg>Learn</button>
+  <button class="item" id="sOnline"><svg viewBox="0 0 24 24" fill="none" stroke="#9b9894" stroke-width="1.8"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></svg>Online</button>
+</aside>
+<div class="mhead">Checkers</div>
+<div class="strip" id="strip"></div>
+<div class="app">
+  <div class="left">
+    <div id="topbar"></div>
+    <div class="bwrap"><div class="board" id="board"></div><div class="gameover" id="gameover"></div></div>
+    <div id="botbar"></div>
+    <div class="mstatus" id="mstatus"></div>
+  </div>
+  <div class="right" id="panel">
+    <h1><svg viewBox="0 0 24 24" width="28" height="28"><circle cx="12" cy="12" r="11" fill="#e0524a"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#fff" stroke-width="2.2"/></svg>Play Checkers</h1>
+    <div class="status" id="status"></div>
+    <div class="lessonBox" id="lessonBox"></div>
+    <div class="moves" id="moves"></div>
+    <div class="ctl">
+      <div><label for="level">Bot level</label><select id="level"><option value="0">Beginner</option><option value="1">Casual</option><option value="2" selected>Strong</option><option value="3">Master</option></select></div>
+      <div><label for="side">You play</label><select id="side"><option value="1">Light (first)</option><option value="-1">Dark</option><option value="0">Random</option></select></div>
+      <div class="full"><label for="time">Time</label><select id="time"><option value="600" selected>10 min</option><option value="180">3 min</option><option value="60">1 min</option><option value="0">No clock</option></select></div>
+      <button class="primary full" id="newBtn">New game</button>
+      <button class="full" id="learnBtn">Learn to play</button>
+      <button id="undoBtn">Undo</button>
+      <button id="flipBtn">Flip board</button>
+      <button class="full" id="resignBtn">Resign</button>
+    </div>
+  </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<nav class="nav">
+  <button id="navMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button id="navLearn" aria-label="Learn"><svg viewBox="0 0 24 24"><path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/></svg></button>
+  <button id="navFlip" aria-label="Flip board"><svg viewBox="0 0 24 24"><path d="M8 4v16M8 4L4.5 7.5M8 4l3.5 3.5M16 20V4M16 20l-3.5-3.5M16 20l3.5-3.5"/></svg></button>
+  <button id="navUndo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+</nav>
+
+<script>
+function newBoard(){
+  const b=new Int8Array(64);
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++)if((r+c)%2===1){if(r<3)b[r*8+c]=-1;else if(r>4)b[r*8+c]=1;}
+  return b;
+}
+const ALL=[[-1,-1],[-1,1],[1,-1],[1,1]];
+function dirsFor(p,side){return Math.abs(p)===2?ALL:[[side===1?-1:1,-1],[side===1?-1:1,1]];}
+function jumpRec(b,r,c,side,king,caps,path,out){
+  let found=false;const dirs=king?ALL:[[side===1?-1:1,-1],[side===1?-1:1,1]];
+  for(const [dr,dc] of dirs){
+    const mr=r+dr,mc=c+dc,lr=r+2*dr,lc=c+2*dc;
+    if(lr<0||lr>7||lc<0||lc>7)continue;
+    const mi=mr*8+mc,li=lr*8+lc,m=b[mi];
+    if(m*side<0&&b[li]===0){
+      found=true;b[mi]=0;caps.push(mi);path.push(li);
+      const promote=!king&&(side===1?lr===0:lr===7);
+      if(promote)out.push({from:path[0],path:path.slice(),caps:caps.slice()});
+      else jumpRec(b,lr,lc,side,king,caps,path,out);
+      path.pop();caps.pop();b[mi]=m;
+    }
+  }
+  if(!found&&caps.length)out.push({from:path[0],path:path.slice(),caps:caps.slice()});
+}
+function genMoves(b,side){
+  const jumps=[];
+  for(let i=0;i<64;i++){const p=b[i];if(p*side<=0)continue;b[i]=0;jumpRec(b,i>>3,i&7,side,Math.abs(p)===2,[],[i],jumps);b[i]=p;}
+  if(jumps.length)return jumps;
+  const moves=[];
+  for(let i=0;i<64;i++){
+    const p=b[i];if(p*side<=0)continue;const r=i>>3,c=i&7;
+    for(const [dr,dc] of dirsFor(p,side)){const nr=r+dr,nc=c+dc;if(nr<0||nr>7||nc<0||nc>7)continue;const t=nr*8+nc;if(b[t]===0)moves.push({from:i,path:[i,t],caps:[]});}
+  }
+  return moves;
+}
+function applyMove(b,m){
+  const nb=b.slice();let p=nb[m.from];nb[m.from]=0;for(const x of m.caps)nb[x]=0;
+  const end=m.path[m.path.length-1],er=end>>3;
+  if(p===1&&er===0)p=2;else if(p===-1&&er===7)p=-2;nb[end]=p;return nb;
+}
+function evalB(b){
+  let s=0;for(let i=0;i<64;i++){const p=b[i];if(!p)continue;const r=i>>3,c=i&7;let v;
+    if(Math.abs(p)===1){v=100+(p>0?7-r:r)*4;if((p>0&&r===7)||(p<0&&r===0))v+=8;}else v=175;
+    v+=(3.5-Math.abs(c-3.5))*1.5+(3.5-Math.abs(r-3.5))*1.5;s+=p>0?v:-v;
+  }return s;
+}
+let nodes=0,deadline=0;
+function negamax(b,side,depth,alpha,beta,ply){
+  if((++nodes&1023)===0&&performance.now()>deadline)throw'T';
+  const ms=genMoves(b,side);if(!ms.length)return-9000+ply;
+  const cap=ms[0].caps.length>0;if(depth<=0&&(!cap||depth<-6))return evalB(b)*side;
+  for(const m of ms){const s=-negamax(applyMove(b,m),-side,depth-1,-beta,-alpha,ply+1);if(s>=beta)return beta;if(s>alpha)alpha=s;}return alpha;
+}
+const LEVELS=[{name:'Beginner',depth:1,noise:90,time:300},{name:'Casual',depth:3,noise:20,time:500},{name:'Strong',depth:7,noise:2,time:1000},{name:'Master',depth:14,noise:.5,time:2200}];
+function chooseMove(b,side,lv){
+  const ms=genMoves(b,side);if(ms.length===1)return ms[0];
+  for(let i=ms.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ms[i],ms[j]]=[ms[j],ms[i]];}
+  let best=ms[0];deadline=performance.now()+lv.time;nodes=0;
+  for(let d=1;d<=lv.depth;d++){let alpha=-1e9,bm=null;try{for(const m of ms){let s=-negamax(applyMove(b,m),-side,d-1,-1e9,-alpha,1);s+=(Math.random()-.5)*lv.noise;if(bm===null||s>alpha){alpha=s;bm=m;}}}catch(e){if(e!=='T')throw e;break;}best=bm;ms.splice(ms.indexOf(bm),1);ms.unshift(bm);}
+  return best;
+}
+const $=id=>document.getElementById(id);
+let board,turn,human,flipped,history,moveList,lastMove,noProg,over,result,busy,curPath,legal,viewBoard;
+let lesson=null;
+function mkB(spec){const b=new Int8Array(64),v={L:1,LK:2,D:-1,DK:-2};for(const k in spec)spec[k].forEach(([r,c])=>b[r*8+c]=v[k]);return b;}
+const noDark=b=>!b.some(v=>v<0);
+const LESSONS=[
+{title:'The board',goal:'Try moving a piece',text:['Checkers is played on the dark squares of an 8×8 board. Each side starts with 12 pieces. Light moves first, then you take turns.','A normal piece (a man) moves one square diagonally forward onto an empty dark square. Click a piece, then a highlighted square.'],board:()=>newBoard(),info:true,win:''},
+{title:'Moving',goal:'Make a move',text:['Pick any light piece and move it one square diagonally forward.','Men never move backward, and you can only land on empty squares.'],board:()=>mkB({L:[[5,2],[5,4],[6,5]]}),done:()=>true,win:'Nice, that’s all a normal move is.'},
+{title:'Capturing',goal:'Capture the dark piece',text:['To capture, jump diagonally over an enemy piece into the empty square right behind it. The jumped piece is removed.','Click your piece, then the landing square.'],board:()=>mkB({L:[[5,2]],D:[[4,3]]}),done:(b,m)=>m.caps.length>0,win:'Captured! The dark piece is gone.'},
+{title:'Captures are mandatory',goal:'Make the forced capture',text:['If you can capture, you have to. You can’t make a normal move instead.','The yellow outline marks the piece that must jump. Try clicking the other piece, it has no moves.'],board:()=>mkB({L:[[5,2],[6,5]],D:[[4,3]]}),done:(b,m)=>m.caps.length>0,win:'Right, when a jump is available you have to take it.'},
+{title:'Multi-jumps',goal:'Capture both pieces in one turn',text:['If the same piece can jump again after landing, it keeps going in the same turn, and you must finish the chain.','Click each landing square in order.'],board:()=>mkB({L:[[6,1]],D:[[5,2],[3,4]]}),done:b=>noDark(b),win:'Double jump! Chains can be as long as the board allows.'},
+{title:'Kings',goal:'Reach the top row',text:['When a man reaches the far row, it’s crowned a king. Kings move and capture diagonally in all four directions, one square at a time.','If a jump ends on the far row, your turn ends there. Walk this man to the top.'],board:()=>mkB({L:[[2,3]],D:[[6,1],[6,5]]}),done:b=>b.some(v=>v===2),win:'Crowned! You now have a king.'},
+{title:'King power',goal:'Capture backward',text:['Unlike men, kings can capture backward too. Jump the dark piece behind your king.'],board:()=>mkB({LK:[[4,3]],D:[[5,4],[1,2]]}),done:(b,m)=>m.caps.length>0,win:'Kings can go anywhere, which makes them very strong.'},
+{title:'Winning',goal:'Capture every dark piece',text:['You win by capturing all enemy pieces, or by leaving them with no legal move. If it happens to you, you lose.','If 40 moves each pass with no capture or man move, it’s a draw. Now take both pieces.'],board:()=>mkB({L:[[5,0],[5,6]],D:[[4,1],[4,5]]}),done:b=>noDark(b),win:'That’s all the rules. Time to play the bot!'}
+];
+function startLesson(i){
+  if(window.checkersOnline?.active)window.checkersOnline.leave();
+  lesson={i,done:!!LESSONS[i].info,locked:false,msg:null};human=1;turn=1;flipped=false;board=LESSONS[i].board();
+  history=[];moveList=[];lastMove=[];noProg=0;over=false;result='';busy=false;curPath=null;viewBoard=null;legal=genMoves(board,1);render();
+}
+function lessonCommit(m){
+  const L=LESSONS[lesson.i];board=applyMove(board,m);lastMove=[m.from,m.path[m.path.length-1]];busy=false;curPath=null;
+  if(L.done&&L.done(board,m)){lesson.done=true;lesson.locked=true;}legal=genMoves(board,1);
+  lesson.msg=(!lesson.locked&&!legal.length)?'No moves left. Hit Reset and try again.':null;render();
+}
+function renderLesson(st){
+  const L=LESSONS[lesson.i],n=LESSONS.length,last=lesson.i===n-1;st.className='status'+(lesson.locked?' end':'');
+  st.innerHTML=lesson.locked?L.win:(lesson.msg||(L.info?'Free play':'Goal: '+L.goal));
+  let dots='';for(let k=0;k<n;k++)dots+=`<i class="${k<lesson.i?'on':k===lesson.i?'cur':''}"></i>`;
+  $('lessonBox').innerHTML=`<div class="step">Lesson ${lesson.i+1} of ${n}</div><h2>${L.title}</h2>`+L.text.map(t=>`<p>${t}</p>`).join('')+
+  `<div class="dots">${dots}</div><div class="btns">
+  <button data-act="back" ${lesson.i===0?'disabled':''}>Back</button><button data-act="reset">Reset</button>
+  <button class="primary full" data-act="${last?'play':'next'}" ${lesson.done?'':'disabled'}>${last?'Play the bot':'Next lesson'}</button>
+  <button class="full" data-act="exit">Leave lesson</button></div>`;
+}
+function lessonAct(a){
+  if(!lesson)return;
+  if(a==='next'&&lesson.done)startLesson(Math.min(lesson.i+1,LESSONS.length-1));
+  else if(a==='back')startLesson(Math.max(lesson.i-1,0));
+  else if(a==='reset')startLesson(lesson.i);
+  else if(a==='exit'||a==='play'){lesson=null;newGame();}
+}
+const pre=(path,prefix)=>path.length>=prefix.length&&prefix.every((v,k)=>path[k]===v);
+const sqNum=i=>(i>>3)*4+((i&7)>>1)+1;
+let goHidden=false,clocks={1:0,'-1':0},clockMs=0,lastTick=performance.now();
+function fmt(ms){ms=Math.max(0,ms);const t=Math.floor(ms/1000);const base=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');return ms<10000?base+'.'+Math.floor((ms%1000)/100):base;}
+function updateClocks(){document.querySelectorAll('.clk').forEach(el=>{const sd=+el.dataset.s;el.textContent=fmt(clocks[sd]);el.classList.toggle('on',!over&&turn===sd);el.classList.toggle('low',clocks[sd]<20000);});}
+function tick(){
+  const now=performance.now(),dt=now-lastTick;lastTick=now;
+  if(clockMs&&!lesson&&!over&&moveList.length>=2&&(!window.checkersOnline?.active||turn===human)){
+    clocks[turn]-=dt;
+    if(clocks[turn]<=0){clocks[turn]=0;over=true;busy=false;curPath=null;viewBoard=null;result=window.checkersOnline?.active?'Out of time. You lose.':turn===human?'Out of time. Bot wins':'Bot ran out of time. You win!';render();if(window.checkersOnline?.active)window.checkersOnline.publish();return;}
+  }
+  updateClocks();
+}
+function newGame(){
+  if(window.checkersOnline?.active)window.checkersOnline.leave();
+  const s=+$('side').value;human=s===0?(Math.random()<.5?1:-1):s;
+  board=newBoard();turn=1;flipped=human===-1;goHidden=false;clockMs=+$('time').value*1000;clocks={1:clockMs,'-1':clockMs};lastTick=performance.now();
+  history=[];moveList=[];lastMove=[];noProg=0;over=false;result='';busy=false;curPath=null;viewBoard=null;legal=genMoves(board,turn);render();if(turn!==human)botTurn();
+}
+function commit(m){
+  viewBoard=null;if(lesson){lessonCommit(m);return;}if(over){busy=false;render();return;}
+  history.push({board:board.slice(),turn,noProg,n:moveList.length,last:lastMove,c:{1:clocks[1],'-1':clocks[-1]}});
+  const moved=board[m.from];board=applyMove(board,m);noProg=(m.caps.length||Math.abs(moved)===1)?0:noProg+1;
+  moveList.push(m.path.map(sqNum).join(m.caps.length?'x':'-'));lastMove=[m.from,m.path[m.path.length-1]];turn=-turn;legal=genMoves(board,turn);
+  if(!legal.length){over=true;result=window.checkersOnline?.active?'You win!':'You win!';}
+  else if(noProg>=80){over=true;result='Draw (40 moves without progress)';}
+  busy=false;render();
+  if(window.checkersOnline?.active){window.checkersOnline.publish();return;}
+  if(!over&&turn!==human)botTurn();
+}
+function animate(m,done){
+  const vb=board.slice(),p=vb[m.from];viewBoard=vb;let k=1;
+  const step=()=>{const prev=m.path[k-1],cur=m.path[k];vb[prev]=0;vb[cur]=p;if(Math.abs((cur>>3)-(prev>>3))===2)vb[(prev+cur)>>1]=0;render();k++;if(k<m.path.length)setTimeout(step,230);else setTimeout(done,200);};
+  step();
+}
+function play(m){busy=true;curPath=null;animate(m,()=>commit(m));}
+function botTurn(){
+  busy=true;render();setTimeout(()=>{if(over)return;const m=chooseMove(board,turn,LEVELS[+$('level').value]);animate(m,()=>commit(m));},250);
+}
+function onSquare(i){
+  if(over||busy||turn!==human)return;if(lesson&&lesson.locked)return;
+  if(curPath){const cands=legal.filter(m=>pre(m.path,curPath));if(cands.some(m=>m.path[curPath.length]===i)){curPath.push(i);const done=legal.filter(m=>pre(m.path,curPath)).find(m=>m.path.length===curPath.length);if(done)play(done);else render();return;}if(curPath.length>1)return;}
+  if(board[i]*turn>0&&legal.some(m=>m.from===i))curPath=[i];else curPath=null;render();
+}
+function undo(){
+  if(window.checkersOnline?.active||busy||!history.length)return;let s;
+  do{s=history.pop();}while(history.length&&s.turn!==human);
+  board=s.board;turn=s.turn;noProg=s.noProg;clocks={1:s.c[1],'-1':s.c[-1]};moveList.length=s.n;lastMove=s.last;
+  over=false;result='';curPath=null;viewBoard=null;legal=genMoves(board,turn);render();if(turn!==human)botTurn();
+}
+function resign(){
+  if(over||busy)return;over=true;result=window.checkersOnline?.active?'You resigned':'You resigned';curPath=null;render();
+  if(window.checkersOnline?.active)window.checkersOnline.publish();
+}
+const CROWN='<svg class="crown" viewBox="0 0 24 24"><path d="M3 18V7l5.2 5L12 4.5 15.8 12 21 7v11z"/></svg>';
+function render(){
+  const b=viewBoard||board,humanTurn=!over&&!busy&&turn===human&&!(lesson&&lesson.locked);
+  const cands=curPath?legal.filter(m=>pre(m.path,curPath)):[],targets=new Set(cands.map(m=>m.path[curPath.length]).filter(x=>x!==undefined)),movable=new Set();
+  if(humanTurn)legal.forEach(m=>movable.add(m.from));const mustCap=humanTurn&&legal.length&&legal[0].caps.length>0,selSet=new Set(curPath||[]);
+  let h='';
+  for(let vr=0;vr<8;vr++)for(let vc=0;vc<8;vc++){
+    const r=flipped?7-vr:vr,c=flipped?7-vc:vc,i=r*8+c,dark=(r+c)%2===1;let cls='sq '+(dark?'d':'l');
+    if(!viewBoard&&lastMove.includes(i))cls+=' last';if(selSet.has(i))cls+=' sel';if(targets.has(i))cls+=' tgt';
+    const p=b[i];let inner='';if(p){let pc='piece '+(p>0?'light':'dark');if(movable.has(i))pc+=' can';if(mustCap&&movable.has(i))pc+=' must';inner=`<div class="${pc}">${Math.abs(p)===2?CROWN:''}</div>`;}
+    h+=`<div class="${cls}" ${dark?`data-i="${i}"`:''}>${dark?`<b class="num">${sqNum(i)}</b>`:''}${inner}</div>`;
+  }
+  $('board').innerHTML=h;
+  const bottom=flipped?-1:1,top=-bottom,count=s=>{let n=0;for(let i=0;i<64;i++)if(b[i]*s>0)n++;return n;};
+  const bar=side=>{
+    const isMe=side===human,taken=12-count(-side);let caps='';for(let k=0;k<taken;k++)caps+=`<i class="${side===1?'dark':'light'}"></i>`;
+    const active=!over&&turn===side;
+    const opponent=window.checkersOnline?.active?'Opponent':lesson?'Practice':'Bot';
+    const sub=isMe?(side===1?'Light':'Dark'):(lesson?'Stays still · Dark':window.checkersOnline?.active?(side===1?'Light':'Dark'):LEVELS[+$('level').value].name+' · '+(side===1?'Light':'Dark'));
+    return `<div class="bar"><div class="av"><svg width="18" height="18" viewBox="0 0 24 24" fill="${side===1?'#f3efe4':'#1f1d1b'}"><circle cx="12" cy="12" r="9"/></svg></div><div><div class="nm">${isMe?'You':opponent}</div><div class="sub">${sub}</div></div><div class="caps">${caps}</div>${clockMs&&!lesson?`<div class="clk ${active?'on':''} ${clocks[side]<20000?'low':''}" data-s="${side}">${fmt(clocks[side])}</div>`:''}</div>`;
+  };
+  $('topbar').innerHTML=bar(top);$('botbar').innerHTML=bar(bottom);
+  const st=$('status');$('panel').classList.toggle('learning',!!lesson);$('sPlay').classList.toggle('act',!lesson);$('sLearn').classList.toggle('act',!!lesson);
+  const go=$('gameover');
+  if(over&&!lesson&&!goHidden){const won=/You win/.test(result),draw=/^Draw/.test(result);go.className='gameover on'+(won?' win':'');go.innerHTML=`<button class="x" data-go="x" aria-label="Close">×</button><h2>${won?'You Won!':draw?'Draw':'You Lost'}</h2><p>${result}</p><button class="primary" data-go="new">New game</button>`;}else go.className='gameover';
+  if(lesson)renderLesson(st);else if(over){st.className='status end';st.innerHTML=result;}else{st.className='status';if(window.checkersOnline?.active&&!window.checkersOnline.isMyTurn())st.innerHTML='Opponent’s move';else if(busy&&turn!==human)st.innerHTML='Bot is thinking…';else if(turn===human)st.innerHTML='Your move'+(mustCap?'<small>capture is mandatory</small>':'');else st.innerHTML='…';}
+  $('mstatus').className='mstatus'+(st.className.includes('end')?' end':'');$('mstatus').innerHTML=st.innerHTML;
+  let mh='';for(let k=0;k<moveList.length;k+=2)mh+=`<div class="row"><span class="n">${k/2+1}.</span><span>${moveList[k]}</span><span>${moveList[k+1]||''}</span>`;
+  const mv=$('moves');mv.innerHTML=mh||'<div class="empty">no moves yet. light goes first.</div>';mv.scrollTop=mv.scrollHeight;
+  let sh='';for(let k=0;k<moveList.length;k+=2)sh+=`<span class="n">${k/2+1}.</span><span>${moveList[k]}</span><span>${moveList[k+1]||''}</span>`;
+  const strip=$('strip');strip.innerHTML=sh||'<span class="empty">Light moves first</span>';strip.scrollLeft=strip.scrollWidth;
+  $('undoBtn').disabled=busy||!history.length||!!window.checkersOnline?.active;
+  $('navUndo').disabled=busy||!history.length||!!window.checkersOnline?.active;
+  $('resignBtn').disabled=over||busy;
+}
+window.checkersBridge={
+  getState(){return{board:Array.from(board),turn,human,flipped,moveList,lastMove,noProg,over,result,clocks,clockMs};},
+  startOnline(side,state){lesson=null;human=side;turn=state.turn;board=Int8Array.from(state.board);flipped=side===-1;history=[];moveList=state.moveList||[];lastMove=state.lastMove||[];noProg=state.noProg||0;over=!!state.over;result=state.result||'';busy=false;curPath=null;viewBoard=null;clockMs=state.clockMs||0;clocks=state.clocks||{1:0,'-1':0};legal=genMoves(board,turn);render();},
+  applyRemote(state,side){human=side;turn=state.turn;board=Int8Array.from(state.board);moveList=state.moveList||[];lastMove=state.lastMove||[];noProg=state.noProg||0;over=!!state.over;result=state.result||'';clocks=state.clocks||clocks;clockMs=state.clockMs||clockMs;busy=false;curPath=null;viewBoard=null;history=[];legal=genMoves(board,turn);render();},
+  resetLocal(){lesson=null;newGame();}
+};
+$('board').addEventListener('click',e=>{const sq=e.target.closest('.sq');if(!sq||sq.dataset.i===undefined)return;onSquare(+sq.dataset.i);});
+function setSheet(o){$('panel').classList.toggle('open',o);$('scrim').classList.toggle('on',o);}
+$('newBtn').onclick=()=>{setSheet(false);lesson=null;newGame();};
+$('learnBtn').onclick=()=>{setSheet(false);startLesson(0);};
+$('navMenu').onclick=()=>{if(!lesson)setSheet(!$('panel').classList.contains('open'));};
+$('scrim').onclick=()=>setSheet(false);
+$('navLearn').onclick=()=>{setSheet(false);startLesson(0);};
+$('navFlip').onclick=()=>{flipped=!flipped;render();};
+$('navUndo').onclick=undo;
+setInterval(tick,100);
+$('sPlay').onclick=()=>{if(lesson){lesson=null;newGame();}};
+$('sLearn').onclick=()=>startLesson(0);
+$('sOnline').onclick=()=>window.checkersOnline?.open();
+$('gameover').addEventListener('click',e=>{const b=e.target.closest('button[data-go]');if(!b)return;if(b.dataset.go==='x'){goHidden=true;render();}else{lesson=null;newGame();}});
+$('lessonBox').addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled)lessonAct(b.dataset.act);});
+$('undoBtn').onclick=undo;$('resignBtn').onclick=resign;$('flipBtn').onclick=()=>{flipped=!flipped;render();};$('level').onchange=render;
+newGame();
+</script>
+<script type="module" src="/online.js"></script>
+</body>
+</html>
