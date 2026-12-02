@@ -95,6 +95,13 @@ button:disabled{opacity:.4;cursor:default}
 button.primary{background:var(--accent);color:#fff;box-shadow:0 4px 0 #9a2b27;font-size:20px;font-weight:900;padding:14px;border-radius:10px}
 button.primary:hover:not(:disabled){background:#ea6860}
 .ctl .full{grid-column:1/3}
+.newgame-overlay{position:fixed;inset:0;background:rgba(0,0,0,.68);display:none;place-items:center;padding:20px;z-index:60}
+.newgame-overlay.on{display:grid}
+.newgame-card{width:min(100%,360px);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.5)}
+.newgame-card h2{margin:0 0 5px;font-size:23px;font-weight:900}
+.newgame-card p{margin:0 0 18px;color:var(--muted);font-size:14px}
+.newgame-card button{margin-top:9px}
+.newgame-card .cancel{background:transparent;box-shadow:none;color:var(--muted)}
 
 /* lessons */
 .lessonBox{display:none;flex:1;overflow:auto;padding:14px 16px;flex-direction:column;background:var(--panel2)}
@@ -190,6 +197,15 @@ button.primary:hover:not(:disabled){background:#ea6860}
       <button id="flipBtn">Flip board</button>
       <button class="full" id="resignBtn">Resign</button>
     </div>
+  </div>
+</div>
+<div class="newgame-overlay" id="newGameChooser" aria-hidden="true">
+  <div class="newgame-card" role="dialog" aria-modal="true" aria-labelledby="newGameTitle">
+    <h2 id="newGameTitle">New game</h2>
+    <p>Who would you like to play against?</p>
+    <button class="primary" id="botGameBtn">Play against bot</button>
+    <button id="realGameBtn">Play against real player</button>
+    <button class="cancel" id="cancelGameBtn">Cancel</button>
   </div>
 </div>
 <div class="scrim" id="scrim"></div>
@@ -364,7 +380,6 @@ const LESSONS=[
    board:()=>mkB({L:[[5,0],[5,6]],D:[[4,1],[4,5]]}),done:b=>noDark(b),win:'That’s all the rules. Time to play the bot!'}
 ];
 function startLesson(i){
-  const prev=lesson;
   lesson={i,done:!!LESSONS[i].info,locked:false,msg:null};
   human=1;turn=1;flipped=false;
   board=LESSONS[i].board();
@@ -554,7 +569,7 @@ function render(){
     const active=!over&&turn===side;
     return `<div class="bar">
       <div class="av"><svg width="18" height="18" viewBox="0 0 24 24" fill="${side===1?'#f3efe4':'#1f1d1b'}"><circle cx="12" cy="12" r="9"/></svg></div>
-      <div><div class="nm">${isMe?'You':(lesson?'Practice':(onlineActive?onlineOpponentName:'Bot'))}</div><div class="sub">${isMe?(side===1?'Light':'Dark'):(lesson?'Stays still · Dark':(onlineActive?'Online · '+(side===1?'Light':'Dark'):LEVELS[+$('level').value].name+' · '+(side===1?'Light':'Dark')))}</div></div>
+      <div><div class="nm">${isMe?'You':(lesson?'Practice':(onlineActive?onlineOpponentName:'Bot'))}</div><div class="sub">${isMe?(side===1?'Light':'Dark'):(lesson?'Stays still · Dark':(onlineActive?'Real player · '+(side===1?'Light':'Dark'):LEVELS[+$('level').value].name+' · '+(side===1?'Light':'Dark')))}</div></div>
       <div class="caps">${caps}</div>${clockMs&&!lesson?`<div class="clk ${active?'on':''} ${clocks[side]<20000?'low':''}" data-s="${side}">${fmt(clocks[side])}</div>`:''}</div>`;
   };
   $('topbar').innerHTML=bar(top); $('botbar').innerHTML=bar(bottom);
@@ -600,7 +615,34 @@ $('board').addEventListener('click',e=>{
   onSquare(+sq.dataset.i);
 });
 function setSheet(o){ $('panel').classList.toggle('open',o); $('scrim').classList.toggle('on',o); }
-$('newBtn').onclick=()=>{setSheet(false);lesson=null;newGame();};
+function openNewGameChooser(){
+  setSheet(false);
+  $('newGameChooser').classList.add('on');
+  $('newGameChooser').setAttribute('aria-hidden','false');
+}
+function closeNewGameChooser(){
+  $('newGameChooser').classList.remove('on');
+  $('newGameChooser').setAttribute('aria-hidden','true');
+}
+$('newBtn').onclick=openNewGameChooser;
+$('botGameBtn').onclick=async()=>{
+  closeNewGameChooser();
+  if(window.checkersOnline) await window.checkersOnline.stopOnline();
+  lesson=null;
+  newGame();
+};
+$('realGameBtn').onclick=()=>{
+  closeNewGameChooser();
+  if(window.checkersOnline) window.checkersOnline.startOrLeave();
+  else $('status').textContent='Online multiplayer is still loading. Try again.';
+};
+$('cancelGameBtn').onclick=closeNewGameChooser;
+$('newGameChooser').addEventListener('click',e=>{
+  if(e.target===$('newGameChooser'))closeNewGameChooser();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape')closeNewGameChooser();
+});
 $('learnBtn').onclick=()=>{setSheet(false);startLesson(0);};
 $('navMenu').onclick=()=>{ if(!lesson)setSheet(!$('panel').classList.contains('open')); };
 $('scrim').onclick=()=>setSheet(false);
@@ -641,7 +683,6 @@ window.checkersBridge={
   getOnlineState(){return {board:Array.from(board),turn,moveList:[...moveList],lastMove:[...lastMove],noProg,over,result};},
   endOnline(){onlineActive=false;onlineMatchId=null;lesson=null;newGame();}
 };
-
 </script>
 <script type="module" src="/online.js"></script>
 </body>
