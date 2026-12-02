@@ -1,10 +1,9 @@
-
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Checkers</title>
+<title>checkers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -102,6 +101,28 @@ button.primary:hover:not(:disabled){background:#ea6860}
 .newgame-card p{margin:0 0 18px;color:var(--muted);font-size:14px}
 .newgame-card button{margin-top:9px}
 .newgame-card .cancel{background:transparent;box-shadow:none;color:var(--muted)}
+.newgame-card{width:min(100%,410px)}
+.chooser-view{display:none}.chooser-view.active{display:block}
+.chooser-back{background:transparent;box-shadow:none;color:var(--muted);padding:5px 0;width:auto;margin:0 0 8px}
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.mode-card{background:#393633;border:1px solid #4a4641;border-radius:10px;padding:17px 12px;text-align:left;min-height:108px}
+.mode-card strong{display:block;font-size:17px;margin-bottom:5px}
+.mode-card span{font-size:12px;color:var(--muted);font-weight:700}
+.mode-card:hover{border-color:var(--accent);background:#403b37}
+.chooser-options{display:grid;gap:10px;margin:15px 0}
+.chooser-options label{display:block;font-size:11px;color:var(--muted);font-weight:800;margin-bottom:4px}
+.chooser-options select{width:100%}
+.time-grid{display:grid;gap:8px;margin:14px 0}
+.time-choice{display:flex;align-items:center;gap:11px;text-align:left;background:#393633;border:1px solid #4a4641;border-radius:9px;padding:12px}
+.time-choice.selected{border:2px solid var(--accent);padding:11px}
+.time-choice .tc-name{font-size:15px;font-weight:900;display:block}
+.time-choice .tc-desc{font-size:12px;color:var(--muted);display:block;margin-top:2px}
+.time-choice .tc-rating{margin-left:auto;font-size:12px;color:#e8e6e3;font-weight:900;white-space:nowrap}
+.bar .av{overflow:hidden}
+.bar .av img{width:100%;height:100%;object-fit:cover}
+.bar .rating{font-size:12px;font-weight:900;color:#e8e6e3;margin-top:2px}
+.bar .rating small{font-weight:700;color:var(--muted)}
+
 
 /* lessons */
 .lessonBox{display:none;flex:1;overflow:auto;padding:14px 16px;flex-direction:column;background:var(--panel2)}
@@ -201,11 +222,37 @@ button.primary:hover:not(:disabled){background:#ea6860}
 </div>
 <div class="newgame-overlay" id="newGameChooser" aria-hidden="true">
   <div class="newgame-card" role="dialog" aria-modal="true" aria-labelledby="newGameTitle">
-    <h2 id="newGameTitle">New game</h2>
-    <p>Who would you like to play against?</p>
-    <button class="primary" id="botGameBtn">Play against bot</button>
-    <button id="realGameBtn">Play against real player</button>
-    <button class="cancel" id="cancelGameBtn">Cancel</button>
+    <div class="chooser-view active" id="chooserHome">
+      <h2 id="newGameTitle">New game</h2>
+      <p>Choose who you want to play against.</p>
+      <div class="mode-grid">
+        <button class="mode-card" id="chooseBot"><strong>Play a bot</strong><span>Choose a difficulty and start</span></button>
+        <button class="mode-card" id="choosePlayer"><strong>Play a person</strong><span>Rated matchmaking · ELO</span></button>
+      </div>
+      <button class="cancel" id="cancelGameBtn">Cancel</button>
+    </div>
+    <div class="chooser-view" id="chooserBot">
+      <button class="chooser-back" id="backFromBot">← Back</button>
+      <h2>Play a bot</h2>
+      <p>Same bot settings as before.</p>
+      <div class="chooser-options">
+        <div><label for="botLevelChoice">BOT LEVEL</label><select id="botLevelChoice"><option value="0">Beginner</option><option value="1">Casual</option><option value="2" selected>Strong</option><option value="3">Master</option></select></div>
+        <div><label for="botSideChoice">YOU PLAY</label><select id="botSideChoice"><option value="1">Light (first)</option><option value="-1">Dark</option><option value="0">Random</option></select></div>
+        <div><label for="botTimeChoice">TIME</label><select id="botTimeChoice"><option value="600" selected>10 min</option><option value="180">3 min</option><option value="60">1 min</option><option value="0">No clock</option></select></div>
+      </div>
+      <button class="primary" id="startBotGame">New game</button>
+    </div>
+    <div class="chooser-view" id="chooserPlayer">
+      <button class="chooser-back" id="backFromPlayer">← Back</button>
+      <h2>Play a person</h2>
+      <p>Choose a time control. You'll be matched with someone near your rating.</p>
+      <div class="time-grid">
+        <button class="time-choice selected" data-control="blitz"><span><span class="tc-name">Blitz</span><span class="tc-desc">3 min + 2 sec per move</span></span><span class="tc-rating" id="blitzRating">1200 ELO</span></button>
+        <button class="time-choice" data-control="rapid"><span><span class="tc-name">Rapid</span><span class="tc-desc">10 minutes</span></span><span class="tc-rating" id="rapidRating">1200 ELO</span></button>
+        <button class="time-choice" data-control="classical"><span><span class="tc-name">Classical</span><span class="tc-desc">30 minutes</span></span><span class="tc-rating" id="classicalRating">1200 ELO</span></button>
+      </div>
+      <button class="primary" id="startRatedGame">Find opponent</button>
+    </div>
   </div>
 </div>
 <div class="scrim" id="scrim"></div>
@@ -342,8 +389,9 @@ function chooseMove(b,side,lv){
 /* ---------- game state ---------- */
 const $=id=>document.getElementById(id);
 let board,turn,human,flipped,history,moveList,lastMove,noProg,over,result,busy,curPath,legal,viewBoard;
-let lesson=null;
+let lesson=null; // {i, done, locked, msg} while learning
 let onlineActive=false, onlineMatchId=null, onlineOpponentName='Opponent';
+let onlineTimeControl='blitz', onlineMyProfile=null, onlineOpponentProfile=null, onlineMyRating=1200, onlineOpponentRating=1200, onlineIncrementMs=0;
 
 /* ---------- lessons ---------- */
 function mkB(spec){
@@ -359,27 +407,28 @@ const LESSONS=[
    board:()=>newBoard(),info:true,win:''},
   {title:'Moving',goal:'Make a move',
    text:['Pick any light piece and move it one square diagonally forward.','Men never move backward, and you can only land on empty squares.'],
-   board:()=>mkB({L:[[5,2],[5,4],[6,5]]}),done:()=>true,win:'Nice, that’s all a normal move is.'},
+   board:()=>mkB({L:[[5,2],[5,4],[6,5]]}),done:()=>true,win:'Nice, that\u2019s all a normal move is.'},
   {title:'Capturing',goal:'Capture the dark piece',
    text:['To capture, jump diagonally over an enemy piece into the empty square right behind it. The jumped piece is removed.','Click your piece, then the landing square.'],
    board:()=>mkB({L:[[5,2]],D:[[4,3]]}),done:(b,m)=>m.caps.length>0,win:'Captured! The dark piece is gone.'},
   {title:'Captures are mandatory',goal:'Make the forced capture',
-   text:['If you can capture, you have to. You can’t make a normal move instead.','The yellow outline marks the piece that must jump. Try clicking the other piece, it has no moves.'],
+   text:['If you can capture, you have to. You can\u2019t make a normal move instead.','The yellow outline marks the piece that must jump. Try clicking the other piece, it has no moves.'],
    board:()=>mkB({L:[[5,2],[6,5]],D:[[4,3]]}),done:(b,m)=>m.caps.length>0,win:'Right, when a jump is available you have to take it.'},
   {title:'Multi-jumps',goal:'Capture both pieces in one turn',
    text:['If the same piece can jump again after landing, it keeps going in the same turn, and you must finish the chain.','Click each landing square in order.'],
    board:()=>mkB({L:[[6,1]],D:[[5,2],[3,4]]}),done:b=>noDark(b),win:'Double jump! Chains can be as long as the board allows.'},
   {title:'Kings',goal:'Reach the top row',
-   text:['When a man reaches the far row, it’s crowned a king. Kings move and capture diagonally in all four directions, one square at a time.','If a jump ends on the far row, your turn ends there. Walk this man to the top.'],
+   text:['When a man reaches the far row, it\u2019s crowned a king. Kings move and capture diagonally in all four directions, one square at a time.','If a jump ends on the far row, your turn ends there. Walk this man to the top.'],
    board:()=>mkB({L:[[2,3]],D:[[6,1],[6,5]]}),done:b=>b.some(v=>v===2),win:'Crowned! You now have a king.'},
   {title:'King power',goal:'Capture backward',
    text:['Unlike men, kings can capture backward too. Jump the dark piece behind your king.'],
    board:()=>mkB({LK:[[4,3]],D:[[5,4],[1,2]]}),done:(b,m)=>m.caps.length>0,win:'Kings can go anywhere, which makes them very strong.'},
   {title:'Winning',goal:'Capture every dark piece',
-   text:['You win by capturing all enemy pieces, or by leaving them with no legal move. If it happens to you, you lose.','If 40 moves each pass with no capture or man move, it’s a draw. Now take both pieces.'],
-   board:()=>mkB({L:[[5,0],[5,6]],D:[[4,1],[4,5]]}),done:b=>noDark(b),win:'That’s all the rules. Time to play the bot!'}
+   text:['You win by capturing all enemy pieces, or by leaving them with no legal move. If it happens to you, you lose.','If 40 moves each pass with no capture or man move, it\u2019s a draw. Now take both pieces.'],
+   board:()=>mkB({L:[[5,0],[5,6]],D:[[4,1],[4,5]]}),done:b=>noDark(b),win:'That\u2019s all the rules. Time to play the bot!'}
 ];
 function startLesson(i){
+  const prev=lesson;
   lesson={i,done:!!LESSONS[i].info,locked:false,msg:null};
   human=1;turn=1;flipped=false;
   board=LESSONS[i].board();
@@ -442,12 +491,12 @@ function updateClocks(){
 }
 function tick(){
   const now=performance.now(),dt=now-lastTick; lastTick=now;
-  if(clockMs&&!lesson&&!over&&moveList.length>=2){
+  if(clockMs&&!lesson&&!over&&(onlineActive||moveList.length>=2)){
     clocks[turn]-=dt;
     if(clocks[turn]<=0){
       clocks[turn]=0; over=true; busy=false; curPath=null; viewBoard=null;
-      result=turn===human?'Out of time. Bot wins':'Bot ran out of time. You win!';
-      render(); return;
+      result=onlineActive?(turn===human?'You lost on time':'You win!'):(turn===human?'Out of time. Bot wins':'Bot ran out of time. You win!');
+      render(); if(onlineActive&&window.checkersOnline)window.checkersOnline.publishOnlineState(); return;
     }
   }
   updateClocks();
@@ -473,6 +522,7 @@ function commit(m){
   noProg=(m.caps.length||Math.abs(moved)===1)?0:noProg+1;
   moveList.push(m.path.map(sqNum).join(m.caps.length?'x':'-'));
   lastMove=[m.from,m.path[m.path.length-1]];
+  if(onlineActive&&onlineIncrementMs)clocks[turn]+=onlineIncrementMs;
   turn=-turn;
   legal=genMoves(board,turn);
   if(!legal.length){over=true;result=(-turn===human)?'You win!':'Bot wins';}
@@ -513,7 +563,7 @@ function onSquare(i){
       if(done)play(done); else render();
       return;
     }
-    if(curPath.length>1)return;
+    if(curPath.length>1)return; // mid-jump, must finish
   }
   if(board[i]*turn>0&&legal.some(m=>m.from===i))curPath=[i]; else curPath=null;
   render();
@@ -567,9 +617,14 @@ function render(){
     const taken=12-count(-side);
     let caps='';for(let k=0;k<taken;k++)caps+=`<i class="${side===1?'dark':'light'}"></i>`;
     const active=!over&&turn===side;
+    const playerProfile=isMe?onlineMyProfile:onlineOpponentProfile;
+    const avatar=onlineActive&&playerProfile?.photoURL?`<img src="${playerProfile.photoURL}" alt="">`:`<svg width="18" height="18" viewBox="0 0 24 24" fill="${side===1?'#f3efe4':'#1f1d1b'}"><circle cx="12" cy="12" r="9"/></svg>`;
+    const botRatings=[500,800,1250,1800];
+    const rating=onlineActive?(isMe?onlineMyRating:onlineOpponentRating):(lesson?null:(isMe?1200:botRatings[+$('level').value]));
+    const ratingText=onlineActive?`${rating} <small>ELO · ${onlineTimeControl[0].toUpperCase()+onlineTimeControl.slice(1)}</small>`:`${rating} <small>${isMe?'starting ELO':'estimated ELO'}</small>`;
     return `<div class="bar">
-      <div class="av"><svg width="18" height="18" viewBox="0 0 24 24" fill="${side===1?'#f3efe4':'#1f1d1b'}"><circle cx="12" cy="12" r="9"/></svg></div>
-      <div><div class="nm">${isMe?'You':(lesson?'Practice':(onlineActive?onlineOpponentName:'Bot'))}</div><div class="sub">${isMe?(side===1?'Light':'Dark'):(lesson?'Stays still · Dark':(onlineActive?'Real player · '+(side===1?'Light':'Dark'):LEVELS[+$('level').value].name+' · '+(side===1?'Light':'Dark')))}</div></div>
+      <div class="av">${avatar}</div>
+      <div><div class="nm">${isMe?'You':(lesson?'Practice':(onlineActive?onlineOpponentName:'Bot'))}</div><div class="sub">${isMe?(side===1?'Light':'Dark'):(lesson?'Stays still · Dark':(onlineActive?'Real player · '+(side===1?'Light':'Dark'):LEVELS[+$('level').value].name+' · '+(side===1?'Light':'Dark')))}${rating!==null?`<div class="rating">${ratingText}</div>`:''}</div></div>
       <div class="caps">${caps}</div>${clockMs&&!lesson?`<div class="clk ${active?'on':''} ${clocks[side]<20000?'low':''}" data-s="${side}">${fmt(clocks[side])}</div>`:''}</div>`;
   };
   $('topbar').innerHTML=bar(top); $('botbar').innerHTML=bar(bottom);
@@ -582,7 +637,7 @@ function render(){
   if(over&&!lesson&&!goHidden){
     const won=/You win/.test(result),draw=/^Draw/.test(result);
     go.className='gameover on'+(won?' win':'');
-    go.innerHTML=`<button class="x" data-go="x" aria-label="Close">×</button><h2>${won?'You Won!':draw?'Draw':'You Lost'}</h2><p>${({'You win!':'Bot has no moves left','Bot wins':'You have no moves left'})[result]||result}</p><button class="primary" data-go="new">New game</button>`;
+    go.innerHTML=`<button class="x" data-go="x" aria-label="Close">\u00d7</button><h2>${won?'You Won!':draw?'Draw':'You Lost'}</h2><p>${({'You win!':'Bot has no moves left','Bot wins':'You have no moves left'})[result]||result}</p><button class="primary" data-go="new">New game</button>`;
   } else go.className='gameover';
   if(lesson){renderLesson(st);}
   else if(over){st.className='status end';st.innerHTML=result;}
@@ -615,25 +670,43 @@ $('board').addEventListener('click',e=>{
   onSquare(+sq.dataset.i);
 });
 function setSheet(o){ $('panel').classList.toggle('open',o); $('scrim').classList.toggle('on',o); }
+let selectedTimeControl='blitz';
+function showChooserView(id){
+  document.querySelectorAll('.chooser-view').forEach(el=>el.classList.toggle('active',el.id===id));
+}
 function openNewGameChooser(){
-  setSheet(false);
+  setSheet(false); showChooserView('chooserHome');
   $('newGameChooser').classList.add('on');
   $('newGameChooser').setAttribute('aria-hidden','false');
+  if(window.checkersOnline) window.checkersOnline.getProfile?.();
 }
 function closeNewGameChooser(){
   $('newGameChooser').classList.remove('on');
   $('newGameChooser').setAttribute('aria-hidden','true');
 }
 $('newBtn').onclick=openNewGameChooser;
-$('botGameBtn').onclick=async()=>{
+$('chooseBot').onclick=()=>showChooserView('chooserBot');
+$('choosePlayer').onclick=()=>showChooserView('chooserPlayer');
+$('backFromBot').onclick=()=>showChooserView('chooserHome');
+$('backFromPlayer').onclick=()=>showChooserView('chooserHome');
+$('botLevelChoice').onchange=()=> $('level').value=$('botLevelChoice').value;
+$('botSideChoice').onchange=()=> $('side').value=$('botSideChoice').value;
+$('botTimeChoice').onchange=()=> $('time').value=$('botTimeChoice').value;
+$('startBotGame').onclick=async()=>{
   closeNewGameChooser();
+  $('level').value=$('botLevelChoice').value;
+  $('side').value=$('botSideChoice').value;
+  $('time').value=$('botTimeChoice').value;
   if(window.checkersOnline) await window.checkersOnline.stopOnline();
-  lesson=null;
-  newGame();
+  lesson=null; newGame();
 };
-$('realGameBtn').onclick=()=>{
+document.querySelectorAll('.time-choice').forEach(button=>button.addEventListener('click',()=>{
+  selectedTimeControl=button.dataset.control;
+  document.querySelectorAll('.time-choice').forEach(el=>el.classList.toggle('selected',el===button));
+}));
+$('startRatedGame').onclick=()=>{
   closeNewGameChooser();
-  if(window.checkersOnline) window.checkersOnline.startOrLeave();
+  if(window.checkersOnline) window.checkersOnline.startOrLeave(selectedTimeControl);
   else $('status').textContent='Online multiplayer is still loading. Try again.';
 };
 $('cancelGameBtn').onclick=closeNewGameChooser;
@@ -666,9 +739,12 @@ $('level').onchange=render;
 newGame();
 
 window.checkersBridge={
-  beginOnline({matchId,side,opponent}){
+  beginOnline({matchId,side,opponent,me,opponentProfile,timeControl,myRating,opponentRating}){
     lesson=null; onlineActive=true; onlineMatchId=matchId; human=side; onlineOpponentName=opponent||'Opponent';
-    board=newBoard(); turn=1; flipped=side===-1; clockMs=0; clocks={1:0,'-1':0};
+    onlineTimeControl=timeControl||'blitz'; onlineMyProfile=me||null; onlineOpponentProfile=opponentProfile||null; onlineMyRating=Number(myRating)||1200; onlineOpponentRating=Number(opponentRating)||1200;
+    const tc={blitz:{base:180,inc:2},rapid:{base:600,inc:0},classical:{base:1800,inc:0}}[onlineTimeControl]||{base:180,inc:2};
+    onlineIncrementMs=tc.inc*1000; clockMs=tc.base*1000;
+    board=newBoard(); turn=1; flipped=side===-1; clocks={1:clockMs,'-1':clockMs}; lastTick=performance.now();
     history=[]; moveList=[]; lastMove=[]; noProg=0; over=false; result=''; busy=false; curPath=null; viewBoard=null;
     legal=genMoves(board,turn); render();
   },
@@ -677,12 +753,19 @@ window.checkersBridge={
     board=Int8Array.from(state.board); turn=Number(state.turn)||1;
     moveList=Array.isArray(state.moveList)?state.moveList:[];
     lastMove=Array.isArray(state.lastMove)?state.lastMove:[];
-    noProg=Number(state.noProg)||0; over=!!state.over; result=state.result||'';
+    noProg=Number(state.noProg)||0; over=!!state.over;
+    if(state.clocks)clocks={1:Number(state.clocks['1'])||0,'-1':Number(state.clocks['-1'])||0};
+    if(state.clockMs)clockMs=Number(state.clockMs);
+    if(over&&Number.isFinite(Number(state.winnerSide))){const winner=Number(state.winnerSide);result=winner===0?'Draw':winner===human?'You win!':'Opponent wins';}
+    else result=state.result||'';
     busy=false; curPath=null; viewBoard=null; legal=genMoves(board,turn); render();
   },
-  getOnlineState(){return {board:Array.from(board),turn,moveList:[...moveList],lastMove:[...lastMove],noProg,over,result};},
-  endOnline(){onlineActive=false;onlineMatchId=null;lesson=null;newGame();}
+  getOnlineState(){const winnerSide=over?(result==='Draw'||/^Draw/.test(result)?0:result==='You win!'?human:result==='You resigned'? -human:result==='You lost on time'?-human:(result==='Opponent wins'?human:result==='Bot wins'?-human:0)):0;return {board:Array.from(board),turn,moveList:[...moveList],lastMove:[...lastMove],noProg,over,result,winnerSide,clocks:{'1':clocks[1],'-1':clocks[-1]},clockMs};},
+  updateProfiles({me,opponent,timeControl}){if(me)onlineMyProfile=me;if(opponent)onlineOpponentProfile=opponent;if(timeControl)onlineTimeControl=timeControl;['blitz','rapid','classical'].forEach(k=>{const el=$(k+'Rating');if(el&&me)el.textContent=(Number(me.ratings?.[k])||1200)+' ELO';});if(onlineActive)render();},
+  updateRatings({me,opponent,timeControl}){onlineMyRating=Number(me)||onlineMyRating;onlineOpponentRating=Number(opponent)||onlineOpponentRating;if(timeControl)onlineTimeControl=timeControl;render();},
+  endOnline(){onlineActive=false;onlineMatchId=null;onlineMyProfile=null;onlineOpponentProfile=null;onlineIncrementMs=0;lesson=null;newGame();}
 };
+
 </script>
 <script type="module" src="/online.js"></script>
 </body>
