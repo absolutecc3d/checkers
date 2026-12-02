@@ -1,37 +1,28 @@
-
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-  onAuthStateChanged
-} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-
-import {
-  getDatabase,
-  ref,
-  get,
-  onValue,
-  onDisconnect,
-  runTransaction,
-  update,
-  remove
-} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { getDatabase, ref, get, onValue, onDisconnect, runTransaction, update, remove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 
 const statusBox = document.getElementById('status');
 const mobileStatusBox = document.getElementById('mstatus');
 
-let auth;
-let db;
-let currentUser = null;
+const TIME_CONTROLS = {
+  blitz: { label: 'Blitz', base: 180, increment: 2, rating: 1200 },
+  rapid: { label: 'Rapid', base: 600, increment: 0, rating: 1200 },
+  classical: { label: 'Classical', base: 1800, increment: 0, rating: 1200 }
+};
+
+let app, auth, db, currentUser = null;
 let initializing = null;
 let searching = false;
 let activeMatchId = null;
+let activeTimeControl = 'blitz';
 let matchUnsubscribe = null;
 let queueUnsubscribe = null;
 let publishing = false;
-let searchStartedAt = 0;
 let busy = false;
+let currentProfile = null;
+let matchData = null;
+let ratingHandled = false;
 
 function status(message) {
   if (statusBox) {
@@ -45,15 +36,24 @@ function status(message) {
   }
 }
 
-function profile(user) {
+function cleanProfile(user, saved = {}) {
   return {
     uid: user.uid,
-    name: user.displayName || user.email || 'Player',
-    photoURL: user.photoURL || ''
+    name: user.displayName || user.email || saved.name || 'Player',
+    photoURL: user.photoURL || saved.photoURL || '',
+    ratings: {
+      blitz: Number(saved.ratings?.blitz) || 1200,
+      rapid: Number(saved.ratings?.rapid) || 1200,
+      classical: Number(saved.ratings?.classical) || 1200
+    },
+    games: Number(saved.games) || 0,
+    wins: Number(saved.wins) || 0,
+    losses: Number(saved.losses) || 0,
+    draws: Number(saved.draws) || 0
   };
 }
 
-function initialState() {
+function initialState(control) {
   const board = Array(64).fill(0);
 
   for (let r = 0; r < 8; r++) {
@@ -65,6 +65,8 @@ function initialState() {
     }
   }
 
+  const tc = TIME_CONTROLS[control];
+
   return {
     board,
     turn: 1,
@@ -73,6 +75,13 @@ function initialState() {
     noProg: 0,
     over: false,
     result: '',
+    winnerSide: 0,
+    clocks: {
+      '1': tc.base * 1000,
+      '-1': tc.base * 1000
+    },
+    clockMs: tc.base * 1000,
+    incrementMs: tc.increment * 1000,
     revision: 0,
     updatedBy: ''
   };
@@ -99,13 +108,13 @@ async function initialize() {
       throw new Error('Firebase configuration is incomplete.');
     }
 
-    const app = initializeApp(config);
-
+    app = initializeApp(config);
     auth = getAuth(app);
     db = getDatabase(app);
 
     onAuthStateChanged(auth, user => {
       currentUser = user;
+      window.checkersAccountChanged?.(user);
     });
   })();
 
@@ -121,18 +130,38 @@ async function signIn() {
 
   if (auth.currentUser) {
     currentUser = auth.currentUser;
-    return currentUser;
+  } else {
+    const provider = new GoogleAuthProvider();
+
+    provider.setCustomParameters({
+      prompt: 'select_account'
+    });
+
+    currentUser = (
+      await signInWithPopup(auth, provider)
+    ).user;
   }
 
-  const provider = new GoogleAuthProvider();
+  const userRef = ref(db, `profiles/${currentUser.uid}`);
+  const snapshot = await get(userRef);
 
-  provider.setCustomParameters({
-    prompt: 'select_account'
+  currentProfile = cleanProfile(
+    currentUser,
+    snapshot.val() || {}
+  );
+
+  await update(userRef, {
+    uid: currentProfile.uid,
+    name: currentProfile.name,
+    photoURL: currentProfile.photoURL,
+    ratings: currentProfile.ratings
   });
 
-  const result = await signInWithPopup(auth, provider);
-
-  currentUser = result.user;
+  window.checkersBridge.updateProfiles({
+    me: currentProfile,
+    opponent: null,
+    timeControl: activeTimeControl
+  });
 
   return currentUser;
 }
@@ -149,7 +178,7 @@ async function cancelQueue() {
   if (currentUser && db) {
     const waitingRef = ref(
       db,
-      `matchmaking/waiting/${currentUser.uid}`
+      `matchmaking/waiting/${activeTimeControl}/${currentUser.uid}`
     );
 
     await remove(waitingRef);
@@ -160,6 +189,123 @@ async function cancelQueue() {
   stopListeners();
 
   status('Matchmaking cancelled.');
+}
+
+function expectedScore(a, b) {
+  return 1 / (1 + Math.pow(10, (b - a) / 400));
+}
+
+async function applyRatingResult(matchId, match, state) {
+  if (
+    ratingHandled ||
+    !state?.over ||
+    !currentUser ||
+    !match?.players
+  ) {
+    return;
+  }
+
+  ratingHandled = true;
+
+  const claimRef = ref(
+    db,
+    `matchmaking/matches/${matchId}/ratingApplied`
+  );
+
+  const claim = await runTransaction(
+    claimRef,
+    value => value ? value : {
+      by: currentUser.uid,
+      at: Date.now(),
+      timeControl: match.timeControl,
+      winnerSide: Number(state.winnerSide) || 0
+    },
+    { applyLocally: false }
+  );
+
+  if (
+    !claim.committed ||
+    claim.snapshot.val()?.by !== currentUser.uid
+  ) {
+    return;
+  }
+
+  const lightUid = match.players.light;
+  const darkUid = match.players.dark;
+  const control = match.timeControl || activeTimeControl;
+
+  const lightRating = Number(match.ratings?.light) || 1200;
+  const darkRating = Number(match.ratings?.dark) || 1200;
+
+  const winner = Number(state.winnerSide) || 0;
+
+  const scoreLight =
+    winner === 0 ? 0.5 :
+    winner === 1 ? 1 :
+    0;
+
+  const k = 32;
+
+  const nextLight = Math.round(
+    lightRating +
+    k * (scoreLight - expectedScore(lightRating, darkRating))
+  );
+
+  const nextDark = Math.round(
+    darkRating +
+    k * ((1 - scoreLight) - expectedScore(darkRating, lightRating))
+  );
+
+  const updates = {};
+
+  updates[`profiles/${lightUid}/ratings/${control}`] = nextLight;
+  updates[`profiles/${darkUid}/ratings/${control}`] = nextDark;
+
+  updates[`profiles/${lightUid}/games`] =
+    (Number(match.stats?.light?.games) || 0) + 1;
+
+  updates[`profiles/${darkUid}/games`] =
+    (Number(match.stats?.dark?.games) || 0) + 1;
+
+  if (winner === 0) {
+    updates[`profiles/${lightUid}/draws`] =
+      (Number(match.stats?.light?.draws) || 0) + 1;
+
+    updates[`profiles/${darkUid}/draws`] =
+      (Number(match.stats?.dark?.draws) || 0) + 1;
+  } else {
+    const winUid = winner === 1 ? lightUid : darkUid;
+    const loseUid = winner === 1 ? darkUid : lightUid;
+
+    updates[`profiles/${winUid}/wins`] =
+      (Number(match.stats?.[winner === 1 ? 'light' : 'dark']?.wins) || 0) + 1;
+
+    updates[`profiles/${loseUid}/losses`] =
+      (Number(match.stats?.[winner === 1 ? 'dark' : 'light']?.losses) || 0) + 1;
+  }
+
+  await update(ref(db), updates);
+
+  const myRating =
+    currentUser.uid === lightUid ? nextLight : nextDark;
+
+  const oppRating =
+    currentUser.uid === lightUid ? nextDark : nextLight;
+
+  currentProfile.ratings[control] = myRating;
+
+  window.checkersBridge.updateRatings({
+    me: myRating,
+    opponent: oppRating,
+    timeControl: control
+  });
+
+  const previousRating =
+    currentUser.uid === lightUid ? lightRating : darkRating;
+
+  status(
+    `Game rated: ${myRating} (${myRating >= previousRating ? '+' : ''}${myRating - previousRating}).`
+  );
 }
 
 async function startMatch(matchId, match) {
@@ -176,6 +322,8 @@ async function startMatch(matchId, match) {
 
   searching = false;
   activeMatchId = matchId;
+  matchData = match;
+  ratingHandled = false;
 
   stopListeners();
 
@@ -184,26 +332,36 @@ async function startMatch(matchId, match) {
       ? match.profiles?.dark
       : match.profiles?.light;
 
-  const opponent = opponentProfile?.name || 'Opponent';
+  const myRating =
+    Number(match.ratings?.[side === 1 ? 'light' : 'dark']) || 1200;
+
+  const opponentRating =
+    Number(match.ratings?.[side === 1 ? 'dark' : 'light']) || 1200;
 
   window.checkersBridge.beginOnline({
     matchId,
     side,
-    opponent
+    opponent: opponentProfile?.name || 'Opponent',
+    me: currentProfile,
+    opponentProfile,
+    timeControl: match.timeControl,
+    myRating,
+    opponentRating
   });
 
   status(
-    `Matched with ${opponent}. You play ${
-      side === 1 ? 'Light' : 'Dark'
-    }.`
+    `Matched with ${opponentProfile?.name || 'a player'} · ${TIME_CONTROLS[match.timeControl]?.label || 'Rated'} · ${opponentRating} ELO.`
   );
 
   matchUnsubscribe = onValue(
     ref(db, `matchmaking/matches/${matchId}`),
-    snapshot => {
+
+    async snapshot => {
       const value = snapshot.val();
 
       if (!value) return;
+
+      matchData = value;
 
       if (
         value.state &&
@@ -212,83 +370,167 @@ async function startMatch(matchId, match) {
         window.checkersBridge.receiveOnlineState(value.state);
       }
 
+      if (value.state?.over) {
+        try {
+          await applyRatingResult(
+            matchId,
+            value,
+            value.state
+          );
+        } catch (error) {
+          console.error('ELO update failed:', error);
+          status(
+            `Game ended, but ELO update failed: ${error.message}`
+          );
+        }
+      }
+
       if (value.status === 'abandoned') {
         status('Your opponent left the match.');
       }
     },
+
     error => {
       status(`Connection lost: ${error.message}`);
     }
   );
 }
 
-async function findOpponent() {
-  const user = await signIn();
+async function findOpponent(timeControl) {
+  if (!TIME_CONTROLS[timeControl]) {
+    throw new Error('Unknown time control.');
+  }
 
+  activeTimeControl = timeControl;
+
+  const user = await signIn();
   const uid = user.uid;
-  const me = profile(user);
+
+  const me = cleanProfile(
+    user,
+    currentProfile || {}
+  );
+
+  const myRating = me.ratings[timeControl];
 
   const matchId = crypto.randomUUID()
     .replaceAll('-', '')
     .slice(0, 20);
 
-  searchStartedAt = Date.now();
   searching = true;
 
-  status('Finding an opponent…');
+  status(
+    `Finding a ${TIME_CONTROLS[timeControl].label} opponent near ${myRating} ELO…`
+  );
 
-  await onDisconnect(
-    ref(db, `matchmaking/waiting/${uid}`)
-  ).remove();
+  const waitingRef = ref(
+    db,
+    `matchmaking/waiting/${timeControl}/${uid}`
+  );
+
+  await onDisconnect(waitingRef).remove();
 
   const root = ref(db, 'matchmaking');
 
   const result = await runTransaction(
     root,
+
     current => {
       const data = current || {};
 
       data.waiting ||= {};
+      data.waiting[timeControl] ||= {};
       data.matches ||= {};
 
-      const opponentUid = Object.keys(data.waiting).find(
-        id => id !== uid
-      );
+      const waiting = data.waiting[timeControl];
 
-      if (opponentUid) {
-        const opponent = data.waiting[opponentUid];
+      const candidates = Object.entries(waiting)
+        .filter(([id]) => id !== uid)
+        .map(([id, p]) => ({
+          id,
+          p,
+          diff: Math.abs(
+            (Number(p.rating) || 1200) - myRating
+          )
+        }))
+        .filter(x => x.diff <= 200)
+        .sort(
+          (a, b) =>
+            a.diff - b.diff ||
+            (Number(a.p.queuedAt) - Number(b.p.queuedAt))
+        );
 
-        delete data.waiting[opponentUid];
-        delete data.waiting[uid];
+      const found = candidates[0];
+
+      if (found) {
+        delete waiting[found.id];
+        delete waiting[uid];
+
+        const opponent = found.p;
 
         data.matches[matchId] = {
           status: 'playing',
+          timeControl,
 
           players: {
-            light: opponentUid,
+            light: found.id,
             dark: uid
           },
 
           profiles: {
-            light: opponent,
-            dark: me
+            light: {
+              uid: found.id,
+              name: opponent.name,
+              photoURL: opponent.photoURL
+            },
+
+            dark: {
+              uid,
+              name: me.name,
+              photoURL: me.photoURL
+            }
           },
 
-          state: initialState(),
+          ratings: {
+            light: Number(opponent.rating) || 1200,
+            dark: myRating
+          },
+
+          stats: {
+            light: opponent.stats || {},
+            dark: {
+              games: me.games,
+              wins: me.wins,
+              losses: me.losses,
+              draws: me.draws
+            }
+          },
+
+          state: initialState(timeControl),
           createdAt: Date.now()
         };
       } else {
-        data.waiting[uid] = {
-          ...me,
+        waiting[uid] = {
+          uid,
+          name: me.name,
+          photoURL: me.photoURL,
+          rating: myRating,
+
+          stats: {
+            games: me.games,
+            wins: me.wins,
+            losses: me.losses,
+            draws: me.draws
+          },
+
           queuedAt: Date.now()
         };
       }
 
       return data;
     },
-    {
-      applyLocally: false
-    }
+
+    { applyLocally: false }
   );
 
   if (!result.committed) {
@@ -299,15 +541,15 @@ async function findOpponent() {
 
   queueUnsubscribe = onValue(
     root,
+
     snapshot => {
       if (!searching || !currentUser) return;
 
-      const matches =
-        snapshot.val()?.matches || {};
+      const matches = snapshot.val()?.matches || {};
 
       for (const [id, match] of Object.entries(matches)) {
         if (
-          match?.createdAt >= searchStartedAt &&
+          match?.timeControl === timeControl &&
           (
             match.players?.light === uid ||
             match.players?.dark === uid
@@ -318,8 +560,11 @@ async function findOpponent() {
         }
       }
     },
+
     error => {
-      status(`Matchmaking connection failed: ${error.message}`);
+      status(
+        `Matchmaking connection failed: ${error.message}`
+      );
     }
   );
 
@@ -328,7 +573,7 @@ async function findOpponent() {
 
   for (const [id, match] of Object.entries(matches)) {
     if (
-      match?.createdAt >= searchStartedAt &&
+      match?.timeControl === timeControl &&
       (
         match.players?.light === uid ||
         match.players?.dark === uid
@@ -346,18 +591,18 @@ async function leaveMatch() {
   if (!id || !currentUser) return;
 
   activeMatchId = null;
-
   stopListeners();
 
   try {
     await update(
       ref(db, `matchmaking/matches/${id}`),
-      {
-        status: 'abandoned'
-      }
+      { status: 'abandoned' }
     );
-  } catch (error) {
-    console.warn('Could not update match:', error);
+  } catch (e) {
+    console.warn(
+      'Could not mark match abandoned:',
+      e
+    );
   }
 
   window.checkersBridge.endOnline();
@@ -365,7 +610,7 @@ async function leaveMatch() {
   status('You left the online match.');
 }
 
-async function startOrLeave() {
+async function startOrLeave(timeControl = 'blitz') {
   if (busy) return;
 
   busy = true;
@@ -376,11 +621,13 @@ async function startOrLeave() {
     } else if (searching) {
       await cancelQueue();
     } else {
-      status('Connecting to online play…');
-      await findOpponent();
+      await findOpponent(timeControl);
     }
   } catch (error) {
-    console.error('Online matchmaking error:', error);
+    console.error(
+      'Online matchmaking error:',
+      error
+    );
 
     searching = false;
     activeMatchId = null;
@@ -420,28 +667,50 @@ async function publishOnlineState() {
     state.updatedBy = currentUser.uid;
 
     await update(
-      ref(
-        db,
-        `matchmaking/matches/${activeMatchId}/state`
-      ),
+      ref(db, `matchmaking/matches/${activeMatchId}/state`),
       {
         ...state,
         revision: Date.now()
       }
     );
   } catch (error) {
-    console.error('Could not sync move:', error);
+    console.error(
+      'Could not sync move:',
+      error
+    );
 
-    status(`Move sync failed: ${error.message}`);
+    status(
+      `Move sync failed: ${error.message}`
+    );
   } finally {
     publishing = false;
   }
 }
 
+async function logout() {
+  await initialize();
+
+  if (activeMatchId || searching) {
+    await stopOnline();
+  }
+
+  await signOut(auth);
+
+  currentUser = null;
+  currentProfile = null;
+
+  window.checkersAccountChanged?.(null);
+
+  status('You are signed out.');
+}
+
 window.checkersOnline = {
   publishOnlineState,
   startOrLeave,
-  stopOnline
+  stopOnline,
+  signIn,
+  logout,
+  getCurrentUser: () => auth?.currentUser || currentUser
 };
 
 initialize().catch(error => {
@@ -450,5 +719,7 @@ initialize().catch(error => {
     error
   );
 
-  status(`Online unavailable: ${error.message}`);
+  status(
+    `Online unavailable: ${error.message}`
+  );
 });
